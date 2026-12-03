@@ -1,4 +1,4 @@
-Chess web app (installable, works offline)
+Chess web app (installable, works offline) - now with clocks, stars, check blink and win celebration
 
 Files: index.html, chess.js, manifest.webmanifest, sw.js, icon.svg, icon-192.png, icon-512.png
 
