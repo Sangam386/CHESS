@@ -477,7 +477,7 @@ function botMove(){
     const m=pick.m, mv=game.turn(); game.move(m); stamp(mv); last=[m.from,m.to]; busy=false; sfx(m);
     if(mode==='learn')say('Bot played <b>'+m.san+'</b>. It '+why(m)+'.');
     render();
-  },60);
+  },650);
 }
 function showHint(){
   if(busy||isOver()||!myTurn()||!$('tHint').checked)return;
