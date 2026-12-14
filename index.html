@@ -58,10 +58,13 @@ select{font-family:inherit;font-size:14px;color:var(--ink);background:var(--bg);
 .btns button:disabled{opacity:.42;cursor:not-allowed}
 .btns .pri{background:var(--acc);color:#1b1404;border-color:var(--acc)}
 button:focus-visible,select:focus-visible,.sq:focus-visible{outline:3px solid var(--acc);outline-offset:1px}
-.coach{background:var(--accbg);border-radius:12px;padding:12px 14px;display:none;flex-direction:column;gap:8px;max-height:230px;overflow:auto}
+.coach{background:var(--accbg);border:1px solid rgba(227,168,43,.28);border-radius:12px;padding:10px 12px;display:none;flex-direction:column;gap:6px;max-height:230px;overflow:auto}
 .coach.show{display:flex}
-.coach h2{font:600 15px 'Fraunces',Georgia,serif;margin:0}
-.coach p{margin:0;font-size:14px}.coach p+p{padding-top:8px;border-top:1px solid rgba(120,90,30,.25)}
+.coach-h{display:flex;align-items:center;justify-content:space-between;gap:8px;flex:none}
+.coach h2{font:600 15px 'Fraunces',Georgia,serif;margin:0;color:#f2c14e}
+.coach-btn{border:1px solid var(--acc);background:rgba(227,168,43,.15);color:#f2c14e;font:600 12px 'DM Sans',sans-serif;padding:4px 10px;border-radius:999px;cursor:pointer;white-space:nowrap}
+.coach-act{margin-left:6px;border:1px solid var(--acc);background:rgba(227,168,43,.18);color:#f2c14e;font:600 11.5px 'DM Sans',sans-serif;padding:2px 8px;border-radius:6px;cursor:pointer;vertical-align:baseline}
+.coach p{margin:0;font-size:13.5px;line-height:1.4}.coach p+p{padding-top:6px;border-top:1px solid rgba(120,90,30,.25)}
 .moves{font-size:13px;color:var(--mute);max-height:110px;overflow:auto;display:flex;flex-wrap:wrap;gap:2px 10px}
 .moves b{color:var(--ink);font-weight:500}
 [hidden]{display:none!important}
@@ -148,6 +151,8 @@ h1{display:none;grid-column:1/-1;grid-row:1;margin:0;font-size:22px}
 .mpill:active{transform:scale(.96)}
 .mgear{width:36px;height:36px;display:inline-flex;align-items:center;justify-content:center;border:1px solid var(--line);background:var(--panel);color:var(--ink);border-radius:10px;font-size:17px;cursor:pointer}
 .mgear:active{transform:scale(.95)}
+.sq.learn-best::before{content:"";position:absolute;inset:0;background:rgba(46,143,95,.45);box-shadow:inset 0 0 0 3px #3ddc97;border-radius:2px;z-index:2;pointer-events:none;animation:pulse-box 1.2s infinite}
+@keyframes pulse-box{0%,100%{opacity:.9}50%{opacity:.45}}
 .left{grid-row:2;grid-column:1;container-type:size;min-width:0;min-height:0;width:auto;max-width:none;margin:0;display:flex;flex-direction:row;align-items:center;justify-content:center;gap:0}
 .col{display:flex;flex-direction:column;gap:var(--gap);width:min(calc(100cqw - 2*var(--fr) - 4px),calc(100cqh - 2*var(--bh) - 2*var(--gap)));flex:none}
 .boardwrap{width:100%;max-width:none;margin:0;aspect-ratio:1;container-type:size;position:relative}
@@ -233,7 +238,10 @@ h1{display:none;grid-column:1/-1;grid-row:1;margin:0;font-size:22px}
     <div class="btns">
       <button id="bNew" class="pri">New game</button><button id="bUndo">Undo</button><button id="bHint">Hint</button><button id="bRes">Resign</button><button id="bSet" class="gear" aria-label="Settings">⚙</button>
     </div>
-    <div class="coach" id="coach"><h2>Your coach</h2><div id="coachMsgs"></div></div>
+    <div class="coach" id="coach">
+      <div class="coach-h"><h2>Your coach</h2><button class="coach-btn" id="bCoachHint">💡 Best move</button></div>
+      <div id="coachMsgs"></div>
+    </div>
   </div>
   <div class="adv">
     <div class="sheet-h"><span>Settings</span><button id="bDone" class="pri">Done</button></div>
@@ -295,12 +303,12 @@ k:'<g><rect x="21" y="2.5" width="3" height="9" rx=".8"/><rect x="17.5" y="5.5" 
 const PV = {p:100,n:320,b:330,r:500,q:900,k:0};
 const NM = {p:'pawn',n:'knight',b:'bishop',r:'rook',q:'queen',k:'king'};
 const TIPS = {
-  p:'Moves 1 step forward. Takes pieces diagonally.',
-  n:'Moves in an L shape. It can jump over pieces.',
-  b:'Moves diagonally, any distance.',
-  r:'Moves straight, any distance.',
-  q:'Moves any direction, any distance. Very strong.',
-  k:'Moves 1 step in any direction. Keep it safe.'};
+  p:'Pawns step 1 square straight ahead (or 2 on their first move). They capture 1 square diagonally!',
+  n:'Knights jump in an L-shape (2 squares one way, 1 square to the side). They can leap over other pieces!',
+  b:'Bishops glide diagonally any number of squares. They stay on their starting color forever!',
+  r:'Rooks slide straight forward, back, or sideways across open ranks and files. Very powerful!',
+  q:'The Queen is your most powerful piece: she can move straight or diagonally as far as she wants!',
+  k:'The King moves only 1 square in any direction. Protect him at all costs—if he is trapped, game over!'};
 let mode='bot', human='w', flipped=false, sel=null, moves=[], last=null, hint=null, busy=false, msgs=[];
 const $ = id => document.getElementById(id);
 let result=null, ended=false, gid=0, gLvl=2, clk={w:0,b:0}, started=false, t0=0, clockOn=false, inc=0;
@@ -525,10 +533,11 @@ function critique(m){
   const mine=r.find(x=>x.m.from===m.from&&x.m.to===m.to&&x.m.san===m.san)||best;
   const diff=best.s-mine.s, same=best.m.san===m.san;
   const bn=best.m.san+' ('+why(best.m)+')';
-  if(same||diff<30)return '✅ <b>'+m.san+'</b>: Great move! It '+why(m)+'.';
-  if(diff<120)return '👍 <b>'+m.san+'</b>: Good. A bit better was '+bn+'.';
-  if(diff<300)return '⚠️ <b>'+m.san+'</b>: Not best. Better was '+bn+'.';
-  return '❌ <b>'+m.san+'</b>: Mistake! You may lose a piece. Best was '+bn+'.';
+  const tryBtn=same?'':'<button class="coach-act" onclick="undo()">Take back & try '+best.m.san+'</button>';
+  if(same||diff<30)return '🌟 <b>'+m.san+'</b>: Excellent move! It '+why(m)+'.';
+  if(diff<120)return '👍 <b>'+m.san+'</b>: Good move! A gentle alternative was '+bn+'. '+tryBtn;
+  if(diff<300)return '💡 <b>'+m.san+'</b>: Fair try! Coach suggests '+bn+'. '+tryBtn;
+  return '⚠️ <b>'+m.san+'</b>: Careful! That piece may be in danger. Safer was '+bn+'. '+tryBtn;
 }
 function after(){
   if(isOver())return;
@@ -571,7 +580,7 @@ function newGame(){
   game.reset(); human=$('side').value; flipped=(mode!=='two'&&human==='b');
   sel=null;moves=[];last=null;hint=null;busy=false;msgs=[];
   setupClock(); syncNames();
-  if(mode==='learn')say('Welcome! Make a move and I will tell you if it is good. Tips: <b>take the centre</b>, <b>bring out knights and bishops</b>, <b>castle early</b>. Tap a piece to see how it moves.');
+  if(mode==='learn')say('👋 <b>Welcome!</b> Tap any piece to see its green move dots. Try moving a center pawn forward (e4 or d4). Tap <b>💡 Best move</b> whenever you are unsure!');
   render(); after();
 }
 
@@ -582,7 +591,15 @@ function click(sq){
   const p=game.get(sq);
   if(sel){const m=moves.find(m=>m.to===sq); if(m){play(m);return;}}
   hint=null;
-  if(p&&p.color===game.turn()){sel=sq;moves=game.moves({square:sq,verbose:true}); if(mode==='learn')say(NM[p.type][0].toUpperCase()+NM[p.type].slice(1)+': '+TIPS[p.type]);}
+  if(p&&p.color===game.turn()){
+    sel=sq;moves=game.moves({square:sq,verbose:true});
+    if(mode==='learn'){
+      const bestM=moves.length?rank(game,2)[0]:null;
+      const pieceName=NM[p.type][0].toUpperCase()+NM[p.type].slice(1);
+      const isBestPiece=bestM&&bestM.m&&bestM.m.from===sq;
+      say('<b>'+pieceName+' ('+sq+'):</b> '+TIPS[p.type]+(isBestPiece?' 🌟 <i>Coach recommendation: great choice to move now!</i>':''));
+    }
+  }
   else{sel=null;moves=[];}
   render();
 }
@@ -613,6 +630,10 @@ function render(){
     const d=document.createElement('div'); let cl='sq '+((r+c)%2?'d':'l');
     if(last&&last.includes(sq))cl+=' last';
     if(hint&&hint.includes(sq))cl+=' hint';
+    if(mode==='learn'&&sel&&moves.length){
+      const bestMove=rank(game,1)[0];
+      if(bestMove&&bestMove.m&&bestMove.m.from===sel&&bestMove.m.to===sq)cl+=' learn-best';
+    }
     if(sq===kingSq)cl+=' chk';
     if(sq===sel)cl+=' sel';
     const p=game.get(sq);
@@ -658,6 +679,7 @@ $('bNew').onclick=()=>{
 };
 if($('mGear'))$('mGear').onclick=()=>$('sideP').classList.add('open');
 if($('mModePill'))$('mModePill').onclick=()=>$('sideP').classList.add('open');
+if($('bCoachHint'))$('bCoachHint').onclick=showHint;
 $('bUndo').onclick=undo; $('bHint').onclick=showHint;
 function applyOpts(){$('bHint').style.display=mode!=='online'&&$('tHint').checked?'':'none';$('bUndo').style.display=mode!=='online'&&$('tUndo').checked?'':'none';if(!$('tHint').checked&&hint){hint=null;render();}}
 $('tHint').onchange=applyOpts;$('tUndo').onchange=applyOpts;
